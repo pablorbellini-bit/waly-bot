@@ -100,7 +100,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             system=SYSTEM_PROMPT,
             messages=history,
         )
-        reply = response.content[0].text
+        reply = "".join(b.text for b in response.content if b.type == "text").strip()
         history.append({"role": "assistant", "content": reply})
         await update.message.reply_text(reply)
     except Exception:
