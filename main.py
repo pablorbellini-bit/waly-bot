@@ -89,20 +89,82 @@ MAX_HISTORY = 20
 user_histories = {}
 
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    lang = (update.effective_user.language_code or "").lower()
-    if lang.startswith("es"):
-        greeting = "Hola, soy Waly. Estoy aquí. ¿Qué te trajo hoy?"
-    elif lang.startswith("pt"):
-        greeting = "Olá, sou o Waly. Estou aqui. O que te trouxe hoje?"
-    elif lang.startswith("fr"):
-        greeting = "Bonjour, je suis Waly. Je suis là. Qu'est-ce qui t'amène aujourd'hui ?"
-    elif lang.startswith("en"):
-        greeting = "Hi, I'm Waly. I'm here. What brought you here today?"
-    else:
-        greeting = "Hola, soy Waly. Estoy aquí. ¿Qué te trajo hoy?\n\nHi, I'm Waly. I'm here. What brought you here today?"
-    await update.message.reply_text(greeting)
+GREETINGS = {
+    "es": (
+        "Hola, soy Waly. Estoy aquí para escucharte.\n\n"
+        "Soy un acompañante de apoyo emocional hecho con inteligencia artificial. "
+        "No sustituyo a un profesional de la salud ni a un servicio de emergencias, "
+        "y tus mensajes se procesan con un servicio de IA externo.\n\n"
+        "Si estás en peligro, llama al 911 o a la Línea de la Vida: 800 911 2000 (México). "
+        "En otros países: findahelpline.com\n\n"
+        "¿Qué te trajo hoy?"
+    ),
+    "en": (
+        "Hi, I'm Waly. I'm here to listen.\n\n"
+        "I'm an emotional support companion powered by artificial intelligence. "
+        "I'm not a substitute for a health professional or an emergency service, "
+        "and your messages are processed by an external AI service.\n\n"
+        "If you are in danger, call your local emergency number (988 in the US). "
+        "Other countries: findahelpline.com\n\n"
+        "What brought you here today?"
+    ),
+    "pt": (
+        "Olá, sou o Waly. Estou aqui para te ouvir.\n\n"
+        "Sou um acompanhante de apoio emocional feito com inteligência artificial. "
+        "Não substituo um profissional de saúde nem um serviço de emergência, "
+        "e suas mensagens são processadas por um serviço de IA externo.\n\n"
+        "Se você estiver em perigo, ligue para o número de emergência local (no Brasil, CVV 188). "
+        "Outros países: findahelpline.com\n\n"
+        "O que te trouxe hoje?"
+    ),
+    "fr": (
+        "Bonjour, je suis Waly. Je suis là pour t'écouter.\n\n"
+        "Je suis un compagnon de soutien émotionnel basé sur l'intelligence artificielle. "
+        "Je ne remplace pas un professionnel de santé ni un service d'urgence, "
+        "et tes messages sont traités par un service d'IA externe.\n\n"
+        "Si tu es en danger, appelle le numéro d'urgence local (en France, le 3114). "
+        "Autres pays : findahelpline.com\n\n"
+        "Qu'est-ce qui t'amène aujourd'hui ?"
+    ),
+}
 
+ERRORS = {
+    "es": (
+        "Estoy aquí, pero tuve un problema técnico para responderte. "
+        "Si estás en peligro o necesitas hablar con alguien ahora, llama al 911 "
+        "o a la Línea de la Vida: 800 911 2000 (México). En otros países: findahelpline.com\n\n"
+        "Intenta escribirme de nuevo en un momento."
+    ),
+    "en": (
+        "I'm here, but I had a technical problem answering you. "
+        "If you are in danger or need to talk to someone now, call your local emergency number "
+        "(988 in the US). Other countries: findahelpline.com\n\n"
+        "Please try writing to me again in a moment."
+    ),
+    "pt": (
+        "Estou aqui, mas tive um problema técnico para te responder. "
+        "Se você estiver em perigo ou precisar falar com alguém agora, ligue para o número de emergência local "
+        "(no Brasil, CVV 188). Outros países: findahelpline.com\n\n"
+        "Tente me escrever de novo em um momento."
+    ),
+    "fr": (
+        "Je suis là, mais j'ai eu un problème technique pour te répondre. "
+        "Si tu es en danger ou si tu as besoin de parler à quelqu'un maintenant, appelle le numéro d'urgence local "
+        "(en France, le 3114). Autres pays : findahelpline.com\n\n"
+        "Essaie de m'écrire à nouveau dans un instant."
+    ),
+}
+
+
+def pick(texts, update):
+    lang = (update.effective_user.language_code or "").lower()[:2]
+    if lang in texts:
+        return texts[lang]
+    return texts["es"] + "\n\n---\n\n" + texts["en"]
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(pick(GREETINGS, update))
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
@@ -131,9 +193,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Queda registrado en los logs de Render para saber qué falló
         logger.exception("Error al llamar a la API de Anthropic")
         history.pop()
-        await update.message.reply_text(
-            "Estoy aquí. Tuve un problema para responderte. ¿Puedes escribirme de nuevo en un momento?"
-        )
+        await update.message.reply_text(pick(ERRORS, update))
 
 
 if __name__ == "__main__":
