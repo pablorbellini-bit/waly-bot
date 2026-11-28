@@ -7,6 +7,8 @@ from telegram.ext import ApplicationBuilder, MessageHandler, CommandHandler, fil
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO)
 logger = logging.getLogger("waly")
+# Evita que el token de Telegram aparezca en los logs
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY")
