@@ -92,6 +92,8 @@ user_histories = {}
 GREETINGS = {
     "es": (
         "Hola, soy Waly. Estoy aquí para escucharte.\n\n"
+        "Me creó Pablo Bellini, Sensei de karate, entrenador transformacional y creador de MAM (Más Allá del Miedo), "
+        "con el deseo de que nadie tenga que atravesar sus momentos difíciles en soledad.\n\n"
         "Soy un acompañante de apoyo emocional hecho con inteligencia artificial. "
         "No sustituyo a un profesional de la salud ni a un servicio de emergencias, "
         "y tus mensajes se procesan con un servicio de IA externo.\n\n"
@@ -101,6 +103,8 @@ GREETINGS = {
     ),
     "en": (
         "Hi, I'm Waly. I'm here to listen.\n\n"
+        "I was created by Pablo Bellini, karate Sensei, transformational trainer and creator of MAM (Beyond Fear), "
+        "with the wish that no one has to go through their hardest moments alone.\n\n"
         "I'm an emotional support companion powered by artificial intelligence. "
         "I'm not a substitute for a health professional or an emergency service, "
         "and your messages are processed by an external AI service.\n\n"
@@ -110,6 +114,8 @@ GREETINGS = {
     ),
     "pt": (
         "Olá, sou o Waly. Estou aqui para te ouvir.\n\n"
+        "Fui criado por Pablo Bellini, Sensei de karatê, treinador transformacional e criador do MAM (Além do Medo), "
+        "com o desejo de que ninguém precise atravessar seus momentos difíceis sozinho.\n\n"
         "Sou um acompanhante de apoio emocional feito com inteligência artificial. "
         "Não substituo um profissional de saúde nem um serviço de emergência, "
         "e suas mensagens são processadas por um serviço de IA externo.\n\n"
@@ -119,6 +125,8 @@ GREETINGS = {
     ),
     "fr": (
         "Bonjour, je suis Waly. Je suis là pour t'écouter.\n\n"
+        "J'ai été créé par Pablo Bellini, Sensei de karaté, formateur transformationnel et créateur de MAM (Au-delà de la peur), "
+        "avec le souhait que personne n'ait à traverser seul ses moments les plus difficiles.\n\n"
         "Je suis un compagnon de soutien émotionnel basé sur l'intelligence artificielle. "
         "Je ne remplace pas un professionnel de santé ni un service d'urgence, "
         "et tes messages sont traités par un service d'IA externe.\n\n"
