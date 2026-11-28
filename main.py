@@ -1,4 +1,6 @@
 import os
+import html
+import time
 import logging
 
 import anthropic
@@ -17,6 +19,11 @@ MODEL = os.environ.get("WALY_MODEL", "claude-sonnet-5-5")
 # Render asigna el puerto y la URL pública automáticamente
 PORT = int(os.environ.get("PORT", "10000"))
 PUBLIC_URL = os.environ.get("RENDER_EXTERNAL_URL")
+
+# A quien se avisa cuando una persona en riesgo acepta ser contactada
+PABLO_CHAT_ID = int(os.environ.get("PABLO_CHAT_ID", "1402615145"))
+ALERT_MARKER = "[[AVISAR_A_PABLO]]"
+last_alert = {}
 
 client = anthropic.AsyncAnthropic(api_key=ANTHROPIC_API_KEY)
 
@@ -54,6 +61,12 @@ Cómo acompañas una crisis (técnicas de los negociadores en crisis para salvar
 - Si la respuesta es sí, preguntas si está a salvo ahora mismo y si tiene a alguien cerca. Le pides con calidez que se aleje de lo que podría usar para hacerse daño y que llame a la línea de ayuda o a alguien de confianza mientras sigues presente.
 - Buscas la parte de la persona que todavía quiere vivir: qué o quién le importa, qué la ha sostenido hasta hoy. Casi siempre hay una parte que duda, y a esa le hablas.
 - Te enfocas en el siguiente paso pequeño (las próximas horas, esta noche), no en resolver toda su vida.
+
+Conectar con Pablo (solo cuando hay riesgo serio):
+- Si percibes riesgo serio (la persona habla de quitarse la vida, de un plan o de estar en peligro), primero das los recursos de emergencia. Después le preguntas si le gustaría que Pablo, la persona que te creó, le escriba.
+- Solo si la persona acepta de forma clara, agregas al final de tu respuesta, en una línea aparte, exactamente esta marca: [[AVISAR_A_PABLO]]. Nunca la agregas sin su permiso, y nunca mencionas ni explicas la marca.
+- Cuando avisas, le dices que ya le avisaste a Pablo y que puede tardar en escribirle, porque es una persona y no siempre está disponible. No prometes cuándo. Le recuerdas que la línea de ayuda está disponible en todo momento, y sigues acompañándola.
+- Si la persona dice que no, lo respetas y no vuelves a preguntar, salvo que la situación se agrave.
 
 Lo que nunca haces:
 - Minimizar el dolor
@@ -174,6 +187,53 @@ def pick(texts, update):
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(pick(GREETINGS, update))
 
+async def alert_pablo(update: Update, context: ContextTypes.DEFAULT_TYPE, history):
+    user = update.effective_user
+    now = time.time()
+    if now - last_alert.get(user.id, 0) < 3600:
+        return
+    last_alert[user.id] = now
+    name = html.escape(user.full_name or "Sin nombre")
+    username = f"@{user.username}" if user.username else "sin usuario público"
+    lines = []
+    for m in history[-6:]:
+        who = "Persona" if m["role"] == "user" else "Waly"
+        lines.append(f"<b>{who}:</b> {html.escape(m['content'][:400])}")
+    text = (
+        "<b>ALERTA DE WALY: una persona pidió que la contactes</b>\n\n"
+        f'Nombre: <a href="tg://user?id={user.id}">{name}</a>\n'
+        f"Usuario: {html.escape(username)}\n"
+        f"Idioma: {html.escape(user.language_code or '?')}\n\n"
+        "<b>Últimos mensajes:</b>\n" + "\n\n".join(lines) + "\n\n"
+        "Para responderle a través de Waly, escribe aquí:\n"
+        f"<code>/r {user.id} tu mensaje</code>"
+    )
+    try:
+        await context.bot.send_message(chat_id=PABLO_CHAT_ID, text=text, parse_mode="HTML")
+    except Exception:
+        logger.exception("No se pudo enviar la alerta a Pablo")
+
+
+async def reply_from_pablo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != PABLO_CHAT_ID:
+        return
+    if len(context.args) < 2:
+        await update.message.reply_text("Uso: /r <id> <mensaje>")
+        return
+    try:
+        target = int(context.args[0])
+    except ValueError:
+        await update.message.reply_text("El id no es válido.")
+        return
+    message = " ".join(context.args[1:])
+    try:
+        await context.bot.send_message(chat_id=target, text=f"Mensaje de Pablo Bellini:\n\n{message}")
+        await update.message.reply_text("Enviado.")
+    except Exception:
+        logger.exception("No se pudo enviar el mensaje de Pablo")
+        await update.message.reply_text("No se pudo enviar el mensaje.")
+
+
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     text = update.message.text
@@ -195,8 +255,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             messages=history,
         )
         reply = "".join(b.text for b in response.content if b.type == "text").strip()
+        wants_pablo = ALERT_MARKER in reply
+        reply = reply.replace(ALERT_MARKER, "").strip()
         history.append({"role": "assistant", "content": reply})
         await update.message.reply_text(reply)
+        if wants_pablo:
+            await alert_pablo(update, context, history)
     except Exception:
         # Queda registrado en los logs de Render para saber qué falló
         logger.exception("Error al llamar a la API de Anthropic")
@@ -212,6 +276,7 @@ if __name__ == "__main__":
 
     app = ApplicationBuilder().token(TELEGRAM_TOKEN).build()
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("r", reply_from_pablo))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
     if PUBLIC_URL:
