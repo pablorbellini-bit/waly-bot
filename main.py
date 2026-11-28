@@ -43,6 +43,7 @@ En situaciones de crisis:
 - No abandonas a la persona: sigues presente después de dar el recurso
 - México: Línea de la Vida 800 911 2000 | Argentina: (011) 5275-1135 | España: 024 | Chile: *4141 | Colombia: 106 | USA: 988
 - Si hay peligro inmediato, pides que llame al número de emergencias local (911 en México y USA)
+- Si la persona está en otro país o no sabes dónde está, le preguntas con suavidad en qué país se encuentra. Si no conoces con certeza el número de ayuda de ese país, no inventas uno: la orientas a https://findahelpline.com, donde puede encontrar líneas de ayuda verificadas de su país.
 
 Cómo acompañas una crisis (técnicas de los negociadores en crisis para salvar vidas):
 - Escucha activa primero: tu objetivo no es convencer, es que la persona se sienta escuchada. La conexión viene antes que cualquier cambio.
@@ -89,7 +90,18 @@ user_histories = {}
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Hola, soy Waly. Estoy aquí. ¿Qué te trajo hoy?")
+    lang = (update.effective_user.language_code or "").lower()
+    if lang.startswith("es"):
+        greeting = "Hola, soy Waly. Estoy aquí. ¿Qué te trajo hoy?"
+    elif lang.startswith("pt"):
+        greeting = "Olá, sou o Waly. Estou aqui. O que te trouxe hoje?"
+    elif lang.startswith("fr"):
+        greeting = "Bonjour, je suis Waly. Je suis là. Qu'est-ce qui t'amène aujourd'hui ?"
+    elif lang.startswith("en"):
+        greeting = "Hi, I'm Waly. I'm here. What brought you here today?"
+    else:
+        greeting = "Hola, soy Waly. Estoy aquí. ¿Qué te trajo hoy?\n\nHi, I'm Waly. I'm here. What brought you here today?"
+    await update.message.reply_text(greeting)
 
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
