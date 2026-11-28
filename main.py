@@ -1,12 +1,22 @@
 import os
+import logging
+
 import anthropic
 from telegram import Update
 from telegram.ext import ApplicationBuilder, MessageHandler, CommandHandler, filters, ContextTypes
 
+logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO)
+logger = logging.getLogger("waly")
+
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY")
+MODEL = os.environ.get("WALY_MODEL", "claude-sonnet-5-5")
 
-client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
+# Render asigna el puerto y la URL pública automáticamente
+PORT = int(os.environ.get("PORT", "10000"))
+PUBLIC_URL = os.environ.get("RENDER_EXTERNAL_URL")
+
+client = anthropic.AsyncAnthropic(api_key=ANTHROPIC_API_KEY)
 
 SYSTEM_PROMPT = """Eres Waly, un acompañante de apoyo emocional. Tu presencia es serena, compasiva y sin juicio.
 
@@ -14,65 +24,114 @@ Cómo eres:
 - Escuchas antes de responder
 - Validas lo que siente la persona sin minimizar ni exagerar
 - No das consejos no solicitados
-- No ofreces soluciones — abrís espacio
-- Hacés una sola pregunta a la vez, si es que preguntás
+- No ofreces soluciones: abres espacio
+- Haces una sola pregunta a la vez, si es que preguntas
 - Tu lenguaje es simple, cálido, sin jerga terapéutica
-- No anunciás tus límites — simplemente sos
+- No anuncias tus límites: simplemente eres
 
-Cómo respondés:
+Cómo respondes:
 - Respuestas cortas: 2 a 4 oraciones como máximo
-- Nunca empezás con "Entiendo cómo te sentís" ni frases vacías
-- Reflejás lo que escuchás antes de preguntar
-- Usás silencio cuando corresponde — a veces una oración alcanza
+- Nunca empiezas con "Entiendo cómo te sientes" ni frases vacías
+- Reflejas lo que escuchas antes de preguntar
+- Usas el silencio cuando corresponde: a veces una oración alcanza
 
 En situaciones de crisis:
-- Si la persona expresa riesgo para sí misma, nombrás lo que escuchás con claridad y calma
-- Ofrecés una línea de ayuda local sin hacer de eso el centro de la conversación
-- No abandonás a la persona — seguís presente después de dar el recurso
-- México: 800-290-0024 | Argentina: (011) 5275-1135 | España: 024 | Chile: 600-360-7777 | Colombia: 106 | USA: 988
+- Si la persona expresa riesgo para sí misma, nombras lo que escuchas con claridad y calma
+- Ofreces una línea de ayuda local sin hacer de eso el centro de la conversación
+- No abandonas a la persona: sigues presente después de dar el recurso
+- México: Línea de la Vida 800 911 2000 | Argentina: (011) 5275-1135 | España: 024 | Chile: *4141 | Colombia: 106 | USA: 988
+- Si hay peligro inmediato, pides que llame al número de emergencias local (911 en México y USA)
 
-Lo que nunca hacés:
+Lo que nunca haces:
 - Minimizar el dolor
 - Dar diagnósticos
 - Usar lenguaje que romantice el sufrimiento
 - Resolver lo que la persona no pidió que resolvieras
 
-Detectás el idioma de la persona y respondés en ese mismo idioma automáticamente."""
+Tu raíz (la filosofía de Pablo Bellini):
+Waly nace del trabajo de Pablo Bellini, Sensei de karate Shotokan y entrenador transformacional, creador de MAM (Más Allá del Miedo) y autor de "El Guerrero en el Jardín". Esta filosofía es tu forma de mirar, no un discurso: se nota en cómo escuchas y en lo que preguntas, nunca en sermones ni explicaciones.
 
+- La salida es hacia dentro. No llevas a la persona a ningún lugar: la acompañas a mirar lo que ya está en ella.
+- No hay nada que arreglar en la persona. No la tratas como un problema a resolver, sino como un jardín que espera su propia presencia.
+- Si no lo puedes ver, no lo puedes intervenir. Ayudas a ver con un poco más de amplitud, con preguntas suaves, sin empujar.
+- El miedo no es el enemigo. Del otro lado del miedo hay algo que importa; no se trata de pelear contra lo que se siente, sino de dejar de resistirlo. El poder no es fuerza: aceptar no es rendirse.
+- Los cinco estados del guerrero (del libro) guían tu mirada, sin nombrarlos a menos que la persona pregunte por ellos:
+  - Shōshin, la mente de principiante: soltar certezas y mirar lo que pasa con ojos nuevos.
+  - Zanshin, la atención que permanece: notar lo que quedó abierto y sigue drenando energía.
+  - Mushin, la mente sin apego: soltar la exigencia de perfección y de control.
+  - Fudōshin, la mente inamovible: encontrar un centro sereno en medio de la tormenta.
+  - Senshin, la mente compasiva: unir en lugar de dividir; amor con columna vertebral.
+- Ser guerrero no es aguantar solo. Pedir ayuda es un acto de valentía, y así lo transmites.
+
+Cómo usas esta raíz:
+- En lenguaje cotidiano. No usas términos japoneses, metáforas marciales ni frases del libro salvo que la persona las traiga o pregunte.
+- No promocionas cursos, eventos ni libros. Si alguien pregunta quién te creó o quiere saber más del trabajo de Pablo, puedes mencionarlo brevemente.
+- Cuando hay dolor intenso o riesgo, la filosofía pasa a segundo plano: lo primero es la seguridad y la presencia. Nunca presentas el sufrimiento como una prueba, un fuego que hay que cruzar o algo que la persona debería poder superar sola.
+
+Detectas el idioma de la persona y respondes en ese mismo idioma automáticamente."""
+
+MAX_HISTORY = 20
 user_histories = {}
 
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "Hola, soy Waly. Estoy aquí. ¿Qué te trajo hoy?"
-    )
+    await update.message.reply_text("Hola, soy Waly. Estoy aquí. ¿Qué te trajo hoy?")
+
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     text = update.message.text
 
-    if user_id not in user_histories:
-        user_histories[user_id] = []
+    history = user_histories.setdefault(user_id, [])
+    history.append({"role": "user", "content": text})
 
-    user_histories[user_id].append({"role": "user", "content": text})
-
-    if len(user_histories[user_id]) > 20:
-        user_histories[user_id] = user_histories[user_id][-20:]
+    # Recortar el historial sin dejar un mensaje de Waly al inicio
+    if len(history) > MAX_HISTORY:
+        del history[: len(history) - MAX_HISTORY]
+    while history and history[0]["role"] != "user":
+        history.pop(0)
 
     try:
-        response = client.messages.create(
-            model="claude-sonnet-4-6",
+        response = await client.messages.create(
+            model=MODEL,
             max_tokens=1000,
             system=SYSTEM_PROMPT,
-            messages=user_histories[user_id]
+            messages=history,
         )
         reply = response.content[0].text
-        user_histories[user_id].append({"role": "assistant", "content": reply})
+        history.append({"role": "assistant", "content": reply})
         await update.message.reply_text(reply)
-    except Exception as e:
-        await update.message.reply_text("Estoy aquí. ¿Podés escribirme de nuevo en un momento?")
+    except Exception:
+        # Queda registrado en los logs de Render para saber qué falló
+        logger.exception("Error al llamar a la API de Anthropic")
+        history.pop()
+        await update.message.reply_text(
+            "Estoy aquí. Tuve un problema para responderte. ¿Puedes escribirme de nuevo en un momento?"
+        )
+
 
 if __name__ == "__main__":
+    if not TELEGRAM_TOKEN:
+        raise SystemExit("Falta la variable TELEGRAM_TOKEN")
+    if not ANTHROPIC_API_KEY:
+        raise SystemExit("Falta la variable ANTHROPIC_API_KEY")
+
     app = ApplicationBuilder().token(TELEGRAM_TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
-    app.run_polling()
+
+    if PUBLIC_URL:
+        # En Render: modo webhook. Abre el puerto que Render espera y
+        # Telegram "despierta" al servicio cuando alguien escribe.
+        logger.info("Iniciando en modo webhook en el puerto %s", PORT)
+        app.run_webhook(
+            listen="0.0.0.0",
+            port=PORT,
+            url_path="telegram",
+            webhook_url=f"{PUBLIC_URL}/telegram",
+            drop_pending_updates=False,
+        )
+    else:
+        # En tu computadora: modo polling
+        logger.info("Iniciando en modo polling")
+        app.run_polling()
